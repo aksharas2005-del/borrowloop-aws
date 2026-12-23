@@ -1,42 +1,40 @@
-
-import json
+﻿import json
+import os
 import uuid
 from datetime import date
+from decimal import Decimal
+
+import boto3
+from botocore.exceptions import ClientError
+from boto3.dynamodb.types import TypeSerializer
 
 
-# Temporary item data for local testing.
-# Later, DynamoDB will store this permanently.
+# DynamoDB configuration
+REGION = os.environ.get("AWS_REGION", "ap-south-1")
+ITEMS_TABLE_NAME = os.environ.get("ITEMS_TABLE", "BorrowLoop-Items")
+REQUESTS_TABLE_NAME = os.environ.get("REQUESTS_TABLE", "BorrowLoop-Requests")
 
-sample_items = [
-    {
-        "itemId": "ITEM001",
-        "name": "Scientific Calculator",
-        "category": "Study",
-        "owner": "Demo Owner",
-        "description": "Scientific calculator for college students.",
-        "available": True
-    },
-    {
-        "itemId": "ITEM002",
-        "name": "Wireless Headphones",
-        "category": "Electronics",
-        "owner": "Demo Owner",
-        "description": "Wireless headphones for studying.",
-        "available": True
-    },
-    {
-        "itemId": "ITEM003",
-        "name": "Programming Book",
-        "category": "Books",
-        "owner": "Demo Owner",
-        "description": "A beginner-friendly programming book.",
-        "available": True
+dynamodb = boto3.resource("dynamodb", region_name=REGION)
+items_table = dynamodb.Table(ITEMS_TABLE_NAME)
+requests_table = dynamodb.Table(REQUESTS_TABLE_NAME)
+
+serializer = TypeSerializer()
+dynamodb_client = boto3.client("dynamodb", region_name=REGION)
+
+
+def serialize_values(data):
+    return {
+        key: serializer.serialize(value)
+        for key, value in data.items()
     }
-]
 
 
-# Temporary borrowing request storage.
-sample_requests = []
+def json_default(value):
+    if isinstance(value, Decimal):
+        if value % 1 == 0:
+            return int(value)
+        return float(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def make_response(status_code, data):
@@ -45,7 +43,7 @@ def make_response(status_code, data):
         "headers": {
             "Content-Type": "application/json"
         },
-        "body": json.dumps(data)
+        "body": json.dumps(data, default=json_default)
     }
 
 
@@ -61,16 +59,33 @@ def read_request_body(event):
     return body
 
 
+def scan_all(table):
+    """Read every record, including records beyond DynamoDB's first scan page."""
+    results = []
+    response = table.scan()
+    results.extend(response.get("Items", []))
+
+    while "LastEvaluatedKey" in response:
+        response = table.scan(
+            ExclusiveStartKey=response["LastEvaluatedKey"]
+        )
+        results.extend(response.get("Items", []))
+
+    return results
+
+
 def lambda_handler(event, context):
 
     method = event.get("httpMethod", "")
-    path = event.get("path", "")
+    path = event.get("path") or event.get("rawPath", "")
 
-    # GET /items: Retrieve item listings.
+    # GET /items: Retrieve all item listings.
     if method == "GET" and path == "/items":
+        items = scan_all(items_table)
+
         return make_response(200, {
             "message": "Items retrieved successfully",
-            "items": sample_items
+            "items": items
         })
 
     # POST /items: Create a new item listing.
@@ -100,7 +115,7 @@ def lambda_handler(event, context):
             "available": True
         }
 
-        sample_items.append(new_item)
+        items_table.put_item(Item=new_item)
 
         return make_response(201, {
             "message": "Item created successfully",
@@ -142,19 +157,17 @@ def lambda_handler(event, context):
                 "message": "Due date must be in the future"
             })
 
-        requested_item = None
-
-        for item in sample_items:
-            if item["itemId"] == item_id.strip():
-                requested_item = item
-                break
+        item_response = items_table.get_item(
+            Key={"itemId": item_id.strip()}
+        )
+        requested_item = item_response.get("Item")
 
         if requested_item is None:
             return make_response(404, {
                 "message": "Item not found"
             })
 
-        if not requested_item["available"]:
+        if not requested_item.get("available", False):
             return make_response(409, {
                 "message": "This item is not available"
             })
@@ -169,7 +182,43 @@ def lambda_handler(event, context):
             "status": "PENDING"
         }
 
-        sample_requests.append(new_request)
+        # Create the request only if the item is still available.
+        try:
+            dynamodb_client.transact_write_items(
+                TransactItems=[
+                    {
+                        "ConditionCheck": {
+                            "TableName": ITEMS_TABLE_NAME,
+                            "Key": serialize_values({
+                                "itemId": requested_item["itemId"]
+                            }),
+                            "ConditionExpression": "#available = :true",
+                            "ExpressionAttributeNames": {
+                                "#available": "available"
+                            },
+                            "ExpressionAttributeValues": serialize_values({
+                                ":true": True
+                            })
+                        }
+                    },
+                    {
+                        "Put": {
+                            "TableName": REQUESTS_TABLE_NAME,
+                            "Item": serialize_values(new_request),
+                            "ConditionExpression": "attribute_not_exists(#requestId)",
+                            "ExpressionAttributeNames": {
+                                "#requestId": "requestId"
+                            }
+                        }
+                    }
+                ]
+            )
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "TransactionCanceledException":
+                return make_response(409, {
+                    "message": "This item is no longer available"
+                })
+            raise
 
         return make_response(201, {
             "message": "Borrowing request created successfully",
@@ -178,18 +227,24 @@ def lambda_handler(event, context):
 
     # GET /requests: Retrieve all borrowing requests.
     if method == "GET" and path == "/requests":
+        requests = scan_all(requests_table)
+
         return make_response(200, {
             "message": "Borrowing requests retrieved successfully",
-            "requests": sample_requests
+            "requests": requests
         })
 
     # PATCH /requests/{requestId}/decision:
     # Owner approves or rejects a borrowing request.
-    if method == "PATCH" and path.startswith("/requests/") and path.endswith("/decision"):
+    if (
+        method == "PATCH"
+        and path.startswith("/requests/")
+        and path.endswith("/decision")
+    ):
 
         path_parts = path.strip("/").split("/")
 
-        if len(path_parts) != 3:
+        if len(path_parts) != 3 or not path_parts[1]:
             return make_response(400, {
                 "message": "Invalid request path"
             })
@@ -210,48 +265,91 @@ def lambda_handler(event, context):
                 "message": "Decision must be APPROVED or REJECTED"
             })
 
-        # Find the borrowing request.
-        target_request = None
-
-        for request in sample_requests:
-            if request["requestId"] == request_id:
-                target_request = request
-                break
+        request_response = requests_table.get_item(
+            Key={"requestId": request_id}
+        )
+        target_request = request_response.get("Item")
 
         if target_request is None:
             return make_response(404, {
                 "message": "Borrowing request not found"
             })
 
-        # Only pending requests can receive a decision.
-        if target_request["status"] != "PENDING":
+        if target_request.get("status") != "PENDING":
             return make_response(409, {
                 "message": "This request has already been processed"
             })
 
-        # Find the associated item.
-        target_item = None
-
-        for item in sample_items:
-            if item["itemId"] == target_request["itemId"]:
-                target_item = item
-                break
+        item_response = items_table.get_item(
+            Key={"itemId": target_request["itemId"]}
+        )
+        target_item = item_response.get("Item")
 
         if target_item is None:
             return make_response(404, {
                 "message": "Associated item not found"
             })
 
-        if decision == "APPROVED":
+        # Prepare an atomic update of the request and item.
+        transaction = [
+            {
+                "Update": {
+                    "TableName": REQUESTS_TABLE_NAME,
+                    "Key": serialize_values({
+                        "requestId": request_id
+                    }),
+                    "UpdateExpression": "SET #status = :decision",
+                    "ConditionExpression": "#status = :pending",
+                    "ExpressionAttributeNames": {
+                        "#status": "status"
+                    },
+                    "ExpressionAttributeValues": serialize_values({
+                        ":decision": decision,
+                        ":pending": "PENDING"
+                    })
+                }
+            }
+        ]
 
-            if not target_item["available"]:
+        if decision == "APPROVED":
+            if not target_item.get("available", False):
                 return make_response(409, {
                     "message": "This item is no longer available"
                 })
 
-            target_item["available"] = False
+            transaction.append({
+                "Update": {
+                    "TableName": ITEMS_TABLE_NAME,
+                    "Key": serialize_values({
+                        "itemId": target_item["itemId"]
+                    }),
+                    "UpdateExpression": "SET #available = :false",
+                    "ConditionExpression": "#available = :true",
+                    "ExpressionAttributeNames": {
+                        "#available": "available"
+                    },
+                    "ExpressionAttributeValues": serialize_values({
+                        ":false": False,
+                        ":true": True
+                    })
+                }
+            })
+
+        try:
+            dynamodb_client.transact_write_items(
+                TransactItems=transaction
+            )
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "TransactionCanceledException":
+                return make_response(409, {
+                    "message": "The request or item has already been updated. Please refresh and try again."
+                })
+            raise
 
         target_request["status"] = decision
+
+        if decision == "APPROVED":
+            target_item["available"] = False
 
         return make_response(200, {
             "message": f"Borrowing request {decision.lower()} successfully",
