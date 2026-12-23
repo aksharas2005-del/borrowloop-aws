@@ -1,0 +1,130 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="BorrowLoop - Share more, own less. A community platform for borrowing and lending useful items.">
+    <title>BorrowLoop | Share More, Own Less</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="navbar">
+        <a href="#" class="logo">Borrow<span>Loop</span></a>
+
+        <nav class="nav-links">
+            <a href="#home">Home</a>
+            <a href="#items">Explore Items</a>
+            <a href="#how-it-works">How It Works</a>
+        </nav>
+
+        <div class="nav-actions">
+            <button class="btn btn-outline" id="loginBtn">Log In</button>
+            <button class="btn btn-primary" id="listItemBtn">List an Item</button>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero" id="home">
+            <div class="hero-content">
+                <p class="eyebrow">A smarter way to share</p>
+                <h1>Why buy it when<br>you can <span>borrow it?</span></h1>
+                <p class="hero-description">
+                    Connect with your community, share useful things,
+                    and make everyday resources go further.
+                </p>
+                <a href="#items" class="btn btn-primary hero-btn">Explore Items</a>
+            </div>
+
+            <div class="hero-visual">
+                <div class="hero-card">
+                    <div class="hero-icon">↗</div>
+                    <p>Share what you have.</p>
+                    <p>Borrow what you need.</p>
+                    <strong>Keep the loop going.</strong>
+                </div>
+            </div>
+        </section>
+
+        <section class="stats">
+            <div>
+                <strong>Community</strong>
+                <span>Built around sharing</span>
+            </div>
+            <div>
+                <strong>Simple</strong>
+                <span>Easy borrowing process</span>
+            </div>
+            <div>
+                <strong>Responsible</strong>
+                <span>Share instead of buying</span>
+            </div>
+        </section>
+
+        <section class="items-section" id="items">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">Discover your next borrow</p>
+                    <h2>Explore available items</h2>
+                    <p>Find useful things shared by your community.</p>
+                </div>
+            </div>
+
+            <div class="search-area">
+                <input
+                    type="search"
+                    id="searchInput"
+                    placeholder="Search for a calculator, book, camera..."
+                    aria-label="Search available items"
+                >
+            </div>
+
+            <div class="categories" id="categoryFilters">
+                <button class="category active" data-category="All">All Items</button>
+                <button class="category" data-category="Electronics">Electronics</button>
+                <button class="category" data-category="Books">Books</button>
+                <button class="category" data-category="Study">Study</button>
+                <button class="category" data-category="Lifestyle">Lifestyle</button>
+            </div>
+
+            <div class="items-grid" id="itemsGrid">
+                <p class="loading-message">Loading available items...</p>
+            </div>
+        </section>
+
+        <section class="how-section" id="how-it-works">
+            <p class="eyebrow">Simple sharing</p>
+            <h2>How BorrowLoop works</h2>
+
+            <div class="steps-grid">
+                <article class="step">
+                    <span>01</span>
+                    <h3>Find an item</h3>
+                    <p>Browse useful items listed by other community members.</p>
+                </article>
+
+                <article class="step">
+                    <span>02</span>
+                    <h3>Request to borrow</h3>
+                    <p>Choose your borrowing dates and submit a request.</p>
+                </article>
+
+                <article class="step">
+                    <span>03</span>
+                    <h3>Share and return</h3>
+                    <p>Get approval, collect the item, and return it on time.</p>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <a href="#home" class="logo">Borrow<span>Loop</span></a>
+        <p>Share more. Own less. Keep the loop going.</p>
+        <p class="footer-copy">© 2026 BorrowLoop. Educational project by Akshara S.</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
