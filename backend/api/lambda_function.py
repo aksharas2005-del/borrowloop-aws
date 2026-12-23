@@ -130,7 +130,6 @@ def lambda_handler(event, context):
                 "message": "A dueDate is required in YYYY-MM-DD format"
             })
 
-        # Check whether the due date is valid.
         try:
             parsed_due_date = date.fromisoformat(due_date)
         except ValueError:
@@ -143,7 +142,6 @@ def lambda_handler(event, context):
                 "message": "Due date must be in the future"
             })
 
-        # Find the requested item.
         requested_item = None
 
         for item in sample_items:
@@ -161,7 +159,6 @@ def lambda_handler(event, context):
                 "message": "This item is not available"
             })
 
-        # Create a new borrowing request.
         new_request = {
             "requestId": str(uuid.uuid4()),
             "itemId": requested_item["itemId"],
@@ -181,10 +178,85 @@ def lambda_handler(event, context):
 
     # GET /requests: Retrieve all borrowing requests.
     if method == "GET" and path == "/requests":
-
         return make_response(200, {
             "message": "Borrowing requests retrieved successfully",
             "requests": sample_requests
+        })
+
+    # PATCH /requests/{requestId}/decision:
+    # Owner approves or rejects a borrowing request.
+    if method == "PATCH" and path.startswith("/requests/") and path.endswith("/decision"):
+
+        path_parts = path.strip("/").split("/")
+
+        if len(path_parts) != 3:
+            return make_response(400, {
+                "message": "Invalid request path"
+            })
+
+        request_id = path_parts[1]
+
+        decision_data = read_request_body(event)
+
+        if decision_data is None:
+            return make_response(400, {
+                "message": "Invalid JSON request body"
+            })
+
+        decision = decision_data.get("decision")
+
+        if decision not in ["APPROVED", "REJECTED"]:
+            return make_response(400, {
+                "message": "Decision must be APPROVED or REJECTED"
+            })
+
+        # Find the borrowing request.
+        target_request = None
+
+        for request in sample_requests:
+            if request["requestId"] == request_id:
+                target_request = request
+                break
+
+        if target_request is None:
+            return make_response(404, {
+                "message": "Borrowing request not found"
+            })
+
+        # Only pending requests can receive a decision.
+        if target_request["status"] != "PENDING":
+            return make_response(409, {
+                "message": "This request has already been processed"
+            })
+
+        # Find the associated item.
+        target_item = None
+
+        for item in sample_items:
+            if item["itemId"] == target_request["itemId"]:
+                target_item = item
+                break
+
+        if target_item is None:
+            return make_response(404, {
+                "message": "Associated item not found"
+            })
+
+        if decision == "APPROVED":
+
+            if not target_item["available"]:
+                return make_response(409, {
+                    "message": "This item is no longer available"
+                })
+
+            target_item["available"] = False
+
+        target_request["status"] = decision
+
+        return make_response(200, {
+            "message": f"Borrowing request {decision.lower()} successfully",
+            "request": target_request,
+            "item": target_item
         })
 
     # Handle unsupported routes.
