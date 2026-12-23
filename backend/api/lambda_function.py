@@ -179,6 +179,14 @@ def lambda_handler(event, context):
             "request": new_request
         })
 
+    # GET /requests: Retrieve all borrowing requests.
+    if method == "GET" and path == "/requests":
+
+        return make_response(200, {
+            "message": "Borrowing requests retrieved successfully",
+            "requests": sample_requests
+        })
+
     # Handle unsupported routes.
     return make_response(404, {
         "message": "Route not found"
