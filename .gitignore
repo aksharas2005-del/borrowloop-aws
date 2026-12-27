@@ -32,3 +32,14 @@ desktop.ini
 
 # Dependencies
 node_modules/
+# Local backup files
+*_backup.*
+*_before_*.*
+lambda_function_backup.py
+lambda_function_before_*.py
+
+# Generated deployment packages
+*.zip
+
+# Account-specific AWS configuration
+borrowloop-cognito-policy.json

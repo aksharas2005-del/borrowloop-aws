@@ -1,63 +1,80 @@
-# BorrowLoop
+﻿# BorrowLoop
 
 ## Serverless Community Item Lending and Borrowing Platform
 
-BorrowLoop is a cloud-based web application designed to help people in a small community share and borrow useful items instead of purchasing items they only need temporarily.
+BorrowLoop is a serverless web application that helps members of a community share and borrow useful items. Item owners can list items, borrowers can submit requests, and owners can approve or reject those requests.
 
 ## Problem Statement
 
-People often buy products that they use only occasionally. At the same time, useful items owned by others remain unused.
-
-BorrowLoop aims to connect item owners and borrowers through a simple digital platform where people can list items, request to borrow them, and track their returns.
+People often purchase items they only need temporarily, while useful items owned by others remain unused. BorrowLoop provides a digital platform to make community item sharing easier to manage.
 
 ## Main Features
 
-- List items available for borrowing.
-- Browse available items.
-- Submit borrowing requests with due dates.
-- Approve or reject borrowing requests.
-- Confirm item pickup.
-- Track borrowing and return status.
-- Automatically identify overdue borrowings.
-- Send email notifications and reminders.
-- Monitor application activity and errors.
+- User registration, login and logout.
+- Browse and search available items.
+- List items for borrowing.
+- Submit borrowing requests with return dates.
+- View borrowing requests.
+- Approve or reject requests as an item owner.
+- Track request status and item availability.
+- Display borrower and owner information.
 
 ## AWS Architecture and Services
 
-- AWS Amplify Hosting – frontend hosting.
-- Amazon API Gateway – backend API access.
-- AWS Lambda – application logic and automation.
-- Amazon DynamoDB – application data storage.
-- Amazon S3 – item photo storage.
-- Amazon EventBridge Scheduler – scheduled overdue checks.
-- Amazon SNS – email notifications.
-- AWS IAM – permissions and access management.
-- Amazon CloudWatch – logs and monitoring.
+The application uses the following AWS services:
 
-## Technologies
+- **Amazon Cognito** - User registration and authentication.
+- **Amazon API Gateway** - HTTP API endpoints.
+- **AWS Lambda** - Serverless backend application logic.
+- **Amazon DynamoDB** - Stores item listings and borrowing requests.
+- **AWS IAM** - Manages permissions for the Lambda execution role.
+- **Amazon CloudWatch** - Lambda logs and application monitoring.
+
+## Architecture Flow
+
+1. Users access the BorrowLoop frontend through a web browser.
+2. Amazon Cognito handles user authentication.
+3. The frontend communicates with Amazon API Gateway.
+4. API Gateway invokes the AWS Lambda function.
+5. Lambda processes application requests and interacts with DynamoDB.
+6. CloudWatch collects Lambda execution logs.
+
+## API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/items` | Retrieve item listings |
+| POST | `/items` | Create an item listing |
+| GET | `/requests` | Retrieve borrowing requests |
+| POST | `/requests` | Submit a borrowing request |
+| PATCH | `/requests/{requestId}/decision` | Approve or reject a request |
+
+## Technologies Used
 
 - Python
+- JavaScript
 - HTML
 - CSS
-- JavaScript
 - Amazon Web Services (AWS)
 - Git and GitHub
 
 ## Project Region
 
-Asia Pacific (Mumbai) – ap-south-1
+Asia Pacific (Mumbai) - `ap-south-1`
 
 ## Project Type
 
-Serverless web application with cloud automation.
+Serverless web application.
 
 ## Project Status
 
-Initial development and architecture planning.
+Core application development and testing completed. The application includes authentication, item management and borrowing request workflows.
 
-## Security Note
+## Scope Limitations
 
-The initial version is an educational demonstration prototype. Production deployment would require full authentication, authorisation, and additional security controls.
+The current version does not include automated overdue processing, email notifications or pickup and return confirmation workflows. These are possible future enhancements.
+
+The project is an educational portfolio prototype and would require additional security, deployment and operational improvements before production use.
 
 ## Author
 

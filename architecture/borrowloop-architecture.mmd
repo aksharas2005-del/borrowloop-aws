@@ -1,0 +1,9 @@
+﻿flowchart TD
+    A[User Browser] --> B[BorrowLoop Frontend]
+    B <--> C[Amazon Cognito]
+    B --> D[Amazon API Gateway]
+    D --> E[AWS Lambda]
+    E <--> F[Amazon DynamoDB]
+    E --> C
+    E --> G[Amazon CloudWatch]
+    H[AWS IAM Execution Role] -. Permissions .-> E

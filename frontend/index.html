@@ -17,6 +17,7 @@
             <a href="#home">Home</a>
             <a href="#items">Explore Items</a>
             <a href="#how-it-works">How It Works</a>
+            <a href="#requests">Manage Requests</a>
         </nav>
 
         <div class="nav-actions">
@@ -39,7 +40,7 @@
 
             <div class="hero-visual">
                 <div class="hero-card">
-                    <div class="hero-icon">↗</div>
+                    <div class="hero-icon">â†—</div>
                     <p>Share what you have.</p>
                     <p>Borrow what you need.</p>
                     <strong>Keep the loop going.</strong>
@@ -88,12 +89,55 @@
                 <button class="category" data-category="Lifestyle">Lifestyle</button>
             </div>
 
+            <div class="listing-form-container" id="listingFormContainer" hidden>
+                <form id="listingForm" class="listing-form">
+                    <h3>List an Item</h3>
+
+                    <label for="itemName">Item Name</label>
+                    <input type="text" id="itemName" required maxlength="100">
+
+                    <label for="itemCategory">Category</label>
+                    <select id="itemCategory" required>
+                        <option value="">Select a category</option>
+                        <option value="Electronics">Electronics</option>
+                        <option value="Books">Books</option>
+                        <option value="Education">Education</option>
+                        <option value="Home">Home</option>
+                        <option value="Other">Other</option>
+                    </select>
+
+                    <label for="itemDescription">Description</label>
+                    <textarea id="itemDescription" required maxlength="500"></textarea>
+
+                    <div class="listing-form-actions">
+                        <button type="submit" class="btn btn-primary">Submit Listing</button>
+                        <button type="button" class="btn btn-outline" id="cancelListingBtn">Cancel</button>
+                    </div>
+
+                    <p id="listingFormMessage"></p>
+                </form>
+            </div>
             <div class="items-grid" id="itemsGrid">
                 <p class="loading-message">Loading available items...</p>
             </div>
         </section>
 
-        <section class="how-section" id="how-it-works">
+        <section class="requests-section" id="requests">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">Owner dashboard</p>
+                <h2>Manage Borrowing Requests</h2>
+                <p>Review requests and decide whether to approve or reject them.</p>
+            </div>
+            <button class="btn btn-outline" id="refreshRequestsBtn">Refresh Requests</button>
+        </div>
+
+        <div class="requests-grid" id="requestsGrid">
+            <p class="loading-message">Loading borrowing requests...</p>
+        </div>
+    </section>
+
+    <section class="how-section" id="how-it-works">
             <p class="eyebrow">Simple sharing</p>
             <h2>How BorrowLoop works</h2>
 
@@ -122,7 +166,7 @@
     <footer class="footer">
         <a href="#home" class="logo">Borrow<span>Loop</span></a>
         <p>Share more. Own less. Keep the loop going.</p>
-        <p class="footer-copy">© 2026 BorrowLoop. Educational project by Akshara S.</p>
+        <p class="footer-copy">Â© 2026 BorrowLoop. Educational project by Akshara S.</p>
     </footer>
 
     <script src="app.js"></script>

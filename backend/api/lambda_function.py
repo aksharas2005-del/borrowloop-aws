@@ -1,4 +1,4 @@
-﻿import json
+import json
 import os
 import uuid
 from datetime import date
@@ -21,6 +21,10 @@ requests_table = dynamodb.Table(REQUESTS_TABLE_NAME)
 serializer = TypeSerializer()
 dynamodb_client = boto3.client("dynamodb", region_name=REGION)
 
+# Cognito configuration
+COGNITO_USER_POOL_ID = "ap-south-1_oDVBVXxUK"
+cognito_client = boto3.client("cognito-idp", region_name=REGION)
+
 
 def serialize_values(data):
     return {
@@ -34,7 +38,9 @@ def json_default(value):
         if value % 1 == 0:
             return int(value)
         return float(value)
-    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+    raise TypeError(
+        f"Object of type {type(value).__name__} is not JSON serializable"
+    )
 
 
 def make_response(status_code, data):
@@ -74,12 +80,84 @@ def scan_all(table):
     return results
 
 
+def get_request_details(event):
+    """Support API Gateway HTTP API v2 and REST API-style event fields."""
+    request_context = event.get("requestContext") or {}
+    http_context = request_context.get("http") or {}
+
+    method = (
+        http_context.get("method")
+        or event.get("httpMethod", "")
+    )
+
+    path = (
+        event.get("rawPath")
+        or event.get("path")
+        or ""
+    )
+
+    return method, path
+
+
+def get_user_identity(event):
+    """Read verified JWT identity and retrieve the display name from Cognito."""
+    request_context = event.get("requestContext") or {}
+    authorizer = request_context.get("authorizer") or {}
+
+    jwt_context = authorizer.get("jwt") or {}
+    claims = jwt_context.get("claims") or {}
+
+    # Compatibility with REST API Cognito authorizer event format.
+    if not claims:
+        claims = authorizer.get("claims") or {}
+
+    user_id = claims.get("sub")
+
+    if not user_id:
+        return None
+
+    display_name = (
+        claims.get("name")
+        or claims.get("email")
+        or claims.get("preferred_username")
+    )
+
+    try:
+        cognito_user = cognito_client.admin_get_user(
+            UserPoolId=COGNITO_USER_POOL_ID,
+            Username=user_id
+        )
+
+        for attribute in cognito_user.get("UserAttributes", []):
+            if attribute.get("Name") == "name" and attribute.get("Value"):
+                display_name = attribute["Value"]
+                break
+
+    except ClientError as error:
+        print("Cognito AdminGetUser error:", error.response.get("Error", {}))
+
+    return {
+        "userId": user_id,
+        "displayName": display_name or "BorrowLoop member"
+    }
+
+
+def require_user(event):
+    user = get_user_identity(event)
+
+    if user is None:
+        return None, make_response(401, {
+            "message": "Please log in to perform this action."
+        })
+
+    return user, None
+
+
 def lambda_handler(event, context):
 
-    method = event.get("httpMethod", "")
-    path = event.get("path") or event.get("rawPath", "")
+    method, path = get_request_details(event)
 
-    # GET /items: Retrieve all item listings.
+    # GET /items: Publicly retrieve all item listings.
     if method == "GET" and path == "/items":
         items = scan_all(items_table)
 
@@ -88,8 +166,12 @@ def lambda_handler(event, context):
             "items": items
         })
 
-    # POST /items: Create a new item listing.
+    # POST /items: Create a listing owned by the signed-in user.
     if method == "POST" and path == "/items":
+
+        user, error_response = require_user(event)
+        if error_response:
+            return error_response
 
         item_data = read_request_body(event)
 
@@ -101,7 +183,10 @@ def lambda_handler(event, context):
         required_fields = ["name", "category", "description"]
 
         for field in required_fields:
-            if not isinstance(item_data.get(field), str) or not item_data[field].strip():
+            if (
+                not isinstance(item_data.get(field), str)
+                or not item_data[field].strip()
+            ):
                 return make_response(400, {
                     "message": f"Missing or invalid field: {field}"
                 })
@@ -110,7 +195,8 @@ def lambda_handler(event, context):
             "itemId": str(uuid.uuid4()),
             "name": item_data["name"].strip(),
             "category": item_data["category"].strip(),
-            "owner": "Demo Owner",
+            "owner": user["displayName"],
+            "ownerId": user["userId"],
             "description": item_data["description"].strip(),
             "available": True
         }
@@ -124,6 +210,10 @@ def lambda_handler(event, context):
 
     # POST /requests: Create a borrowing request.
     if method == "POST" and path == "/requests":
+
+        user, error_response = require_user(event)
+        if error_response:
+            return error_response
 
         request_data = read_request_body(event)
 
@@ -172,12 +262,26 @@ def lambda_handler(event, context):
                 "message": "This item is not available"
             })
 
+        owner_id = requested_item.get("ownerId")
+
+        if not owner_id:
+            return make_response(403, {
+                "message": "This older listing has no registered owner and cannot receive borrowing requests."
+            })
+
+        if owner_id == user["userId"]:
+            return make_response(400, {
+                "message": "You cannot request to borrow your own item."
+            })
+
         new_request = {
             "requestId": str(uuid.uuid4()),
             "itemId": requested_item["itemId"],
             "itemName": requested_item["name"],
-            "borrower": "Demo Borrower",
-            "owner": requested_item["owner"],
+            "borrower": user["displayName"],
+            "borrowerId": user["userId"],
+            "owner": requested_item.get("owner", "BorrowLoop member"),
+            "ownerId": owner_id,
             "dueDate": due_date,
             "status": "PENDING"
         }
@@ -192,12 +296,16 @@ def lambda_handler(event, context):
                             "Key": serialize_values({
                                 "itemId": requested_item["itemId"]
                             }),
-                            "ConditionExpression": "#available = :true",
+                            "ConditionExpression": (
+                                "#available = :true AND #ownerId = :ownerId"
+                            ),
                             "ExpressionAttributeNames": {
-                                "#available": "available"
+                                "#available": "available",
+                                "#ownerId": "ownerId"
                             },
                             "ExpressionAttributeValues": serialize_values({
-                                ":true": True
+                                ":true": True,
+                                ":ownerId": owner_id
                             })
                         }
                     },
@@ -205,7 +313,9 @@ def lambda_handler(event, context):
                         "Put": {
                             "TableName": REQUESTS_TABLE_NAME,
                             "Item": serialize_values(new_request),
-                            "ConditionExpression": "attribute_not_exists(#requestId)",
+                            "ConditionExpression": (
+                                "attribute_not_exists(#requestId)"
+                            ),
                             "ExpressionAttributeNames": {
                                 "#requestId": "requestId"
                             }
@@ -216,7 +326,7 @@ def lambda_handler(event, context):
         except ClientError as error:
             if error.response["Error"]["Code"] == "TransactionCanceledException":
                 return make_response(409, {
-                    "message": "This item is no longer available"
+                    "message": "This item is no longer available or its owner has changed."
                 })
             raise
 
@@ -224,23 +334,80 @@ def lambda_handler(event, context):
             "message": "Borrowing request created successfully",
             "request": new_request
         })
-
-    # GET /requests: Retrieve all borrowing requests.
+    # GET /requests: Retrieve requests and refresh user display names.
     if method == "GET" and path == "/requests":
-        requests = scan_all(requests_table)
+
+        user, error_response = require_user(event)
+        if error_response:
+            return error_response
+
+        all_requests = scan_all(requests_table)
+
+        user_requests = [
+            request for request in all_requests
+            if (
+                request.get("borrowerId") == user["userId"]
+                or request.get("ownerId") == user["userId"]
+            )
+        ]
+
+        # Cache names so each Cognito user is looked up only once.
+        name_cache = {}
+
+        for request in user_requests:
+            for field in ("borrower", "owner"):
+                related_user_id = request.get(field + "Id")
+
+                if not related_user_id:
+                    continue
+
+                if related_user_id not in name_cache:
+                    try:
+                        cognito_user = cognito_client.admin_get_user(
+                            UserPoolId=COGNITO_USER_POOL_ID,
+                            Username=related_user_id
+                        )
+
+                        current_name = next(
+                            (
+                                attribute["Value"]
+                                for attribute in cognito_user.get(
+                                    "UserAttributes", []
+                                )
+                                if attribute.get("Name") == "name"
+                                and attribute.get("Value")
+                            ),
+                            None
+                        )
+
+                        name_cache[related_user_id] = current_name
+
+                    except ClientError as error:
+                        print(
+                            "Cognito name refresh error:",
+                            error.response.get("Error", {})
+                        )
+                        name_cache[related_user_id] = None
+
+                if name_cache[related_user_id]:
+                    request[field] = name_cache[related_user_id]
 
         return make_response(200, {
             "message": "Borrowing requests retrieved successfully",
-            "requests": requests
+            "requests": user_requests
         })
 
     # PATCH /requests/{requestId}/decision:
-    # Owner approves or rejects a borrowing request.
+    # Only the registered owner can approve or reject.
     if (
         method == "PATCH"
         and path.startswith("/requests/")
         and path.endswith("/decision")
     ):
+
+        user, error_response = require_user(event)
+        if error_response:
+            return error_response
 
         path_parts = path.strip("/").split("/")
 
@@ -275,6 +442,16 @@ def lambda_handler(event, context):
                 "message": "Borrowing request not found"
             })
 
+        if not target_request.get("ownerId"):
+            return make_response(403, {
+                "message": "This older request has no registered owner and cannot be modified."
+            })
+
+        if target_request.get("ownerId") != user["userId"]:
+            return make_response(403, {
+                "message": "Only the owner of this listing can make this decision."
+            })
+
         if target_request.get("status") != "PENDING":
             return make_response(409, {
                 "message": "This request has already been processed"
@@ -290,6 +467,11 @@ def lambda_handler(event, context):
                 "message": "Associated item not found"
             })
 
+        if target_item.get("ownerId") != user["userId"]:
+            return make_response(403, {
+                "message": "You are not the registered owner of this item."
+            })
+
         # Prepare an atomic update of the request and item.
         transaction = [
             {
@@ -299,19 +481,24 @@ def lambda_handler(event, context):
                         "requestId": request_id
                     }),
                     "UpdateExpression": "SET #status = :decision",
-                    "ConditionExpression": "#status = :pending",
+                    "ConditionExpression": (
+                        "#status = :pending AND #ownerId = :ownerId"
+                    ),
                     "ExpressionAttributeNames": {
-                        "#status": "status"
+                        "#status": "status",
+                        "#ownerId": "ownerId"
                     },
                     "ExpressionAttributeValues": serialize_values({
                         ":decision": decision,
-                        ":pending": "PENDING"
+                        ":pending": "PENDING",
+                        ":ownerId": user["userId"]
                     })
                 }
             }
         ]
 
         if decision == "APPROVED":
+
             if not target_item.get("available", False):
                 return make_response(409, {
                     "message": "This item is no longer available"
@@ -324,13 +511,17 @@ def lambda_handler(event, context):
                         "itemId": target_item["itemId"]
                     }),
                     "UpdateExpression": "SET #available = :false",
-                    "ConditionExpression": "#available = :true",
+                    "ConditionExpression": (
+                        "#available = :true AND #ownerId = :ownerId"
+                    ),
                     "ExpressionAttributeNames": {
-                        "#available": "available"
+                        "#available": "available",
+                        "#ownerId": "ownerId"
                     },
                     "ExpressionAttributeValues": serialize_values({
                         ":false": False,
-                        ":true": True
+                        ":true": True,
+                        ":ownerId": user["userId"]
                     })
                 }
             })

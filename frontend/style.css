@@ -580,3 +580,159 @@ button {
         grid-template-columns: 1fr;
     }
 }
+
+/* OWNER DASHBOARD */
+
+.requests-section {
+    padding: 85px 10%;
+    background: #ffffff;
+    border-top: 1px solid var(--border);
+}
+
+.requests-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.request-card {
+    padding: 24px;
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.request-card h3 {
+    margin-bottom: 12px;
+    color: var(--primary-dark);
+    font-size: 19px;
+}
+
+.request-info {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 7px 0;
+}
+
+.request-status {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.request-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.request-action-btn {
+    padding: 9px 15px;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.approve-btn {
+    background: var(--primary);
+}
+
+.reject-btn {
+    background: #b94b4b;
+}
+
+.request-action-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+    .requests-section {
+        padding-left: 7%;
+        padding-right: 7%;
+    }
+}
+
+@media (max-width: 650px) {
+    .requests-section {
+        padding: 60px 6%;
+    }
+
+    .requests-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* BorrowLoop - List an Item Form */
+.listing-form-container {
+    max-width: 650px;
+    margin: 30px auto;
+    padding: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.listing-form-container[hidden] {
+    display: none;
+}
+
+.listing-form {
+    display: grid;
+    gap: 14px;
+}
+
+.listing-form h3 {
+    margin: 0 0 8px;
+    color: var(--text);
+}
+
+.listing-form label {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.listing-form input,
+.listing-form select,
+.listing-form textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--background);
+    color: var(--text);
+    font: inherit;
+    box-sizing: border-box;
+}
+
+.listing-form textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+.listing-form input:focus,
+.listing-form select:focus,
+.listing-form textarea:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.listing-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+#listingFormMessage {
+    margin: 0;
+    color: var(--primary);
+}
